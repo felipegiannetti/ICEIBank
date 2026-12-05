@@ -3,6 +3,14 @@ __pycache__/
 *.pyc
 .venv/
 agencia/data/*.jsonl
+# Sprint 4 - estado duravel das agencias (contas e transacoes 2PC) e
+# marcadores de falha injetada: sao dados de teste, nao codigo.
+agencia/data/*.json
+agencia/data/falha-*.consumida
+agencia/data_test/
+
+# Sprint 4 - nuvem local: artefato gerado (zip da Lambda), nao versionado.
+serverless/build/
 
 # Node (frontend)
 frontend/node_modules/
