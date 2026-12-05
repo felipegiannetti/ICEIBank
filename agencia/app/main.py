@@ -122,8 +122,15 @@ def criar_app() -> FastAPI:
     #   consumidores de mensageria, que tambem mutam conta.
     # - notificacoes: alertas de saldo baixo ja consumidos, por conta
     #   (funcionalidade adicional).
+    # - transferencias/creditos_aplicados: nao recebem mais nada em uso
+    #   normal desde o Sprint 4 (a travessia entre agencias agora e feita
+    #   pelo 2PC, nao mais pela fila de credito/confirmacao) - mantidos so
+    #   para o endpoint de DLQ (`services/handlers.aplicar_credito`, usado
+    #   por `/interno/dlq/reprocessar`) nao quebrar com um AttributeError.
     app.state.lock = threading.RLock()
     app.state.notificacoes = {}
+    app.state.transferencias = {}
+    app.state.creditos_aplicados = set()
 
     app.include_router(auth_controller.router)
     app.include_router(contas_controller.router)
