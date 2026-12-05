@@ -1,7 +1,8 @@
 import threading
 
-from fastapi import APIRouter, Request
+from fastapi import APIRouter, Depends, Request
 
+from app.security import verificar_segredo_interno
 from app.services.historico_lideranca import construir_historico
 from app.views.bully_view import (
     AgenciasAtivasResponse,
@@ -16,17 +17,19 @@ from app.views.bully_view import (
 router = APIRouter(prefix="/bully", tags=["bully"])
 
 
-@router.post("/eleicao", response_model=EleicaoResponse)
+@router.post("/eleicao", response_model=EleicaoResponse, dependencies=[Depends(verificar_segredo_interno)])
 def receber_eleicao(body: EleicaoRequest, request: Request):
-    # Rota propositalmente SEM autenticacao - e trafego agencia-a-agencia e
-    # o roteiro usa isso como ponto de discussao (ver RESPOSTAS.md, Parte A,
-    # pergunta sobre seguranca do endpoint de eleicao).
+    # Sprint 4, Parte A: ate o Sprint 3 esta rota era proposital e SEM
+    # autenticacao (trafego agencia-a-agencia). Agora que existem rotas que
+    # movimentam dinheiro (/2pc/*), fechamos tambem as do Bully com o mesmo
+    # segredo compartilhado - ver RESPOSTAS.md para os limites dessa
+    # protecao (Pergunta 4 da Parte A).
     bully = request.app.state.bully
     resultado = bully.receber_eleicao(body.id_agencia, body.vetor)
     return EleicaoResponse(**resultado)
 
 
-@router.post("/coordenador")
+@router.post("/coordenador", dependencies=[Depends(verificar_segredo_interno)])
 def receber_coordenador(body: CoordenadorRequest, request: Request):
     bully = request.app.state.bully
     bully.receber_coordenador(body.id_agencia, body.vetor)

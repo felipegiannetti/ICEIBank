@@ -17,6 +17,7 @@ import httpx
 from fastapi import FastAPI
 
 from app import config
+from app.services import cliente_interno
 
 
 class ServicoBully:
@@ -46,9 +47,14 @@ class ServicoBully:
     # real nem de um servidor HTTP de verdade no ar.
 
     def _post(self, url: str, caminho: str, corpo: dict) -> httpx.Response:
-        return httpx.post(f"{url}{caminho}", json=corpo, timeout=config.BULLY_TIMEOUT_HTTP)
+        # Sprint 4 - leva o segredo compartilhado: /bully/eleicao e
+        # /bully/coordenador agora exigem autenticacao interna (ver
+        # bully_controller.py e a Pergunta 4 da Parte A).
+        return cliente_interno.post(url, caminho, corpo, timeout=config.BULLY_TIMEOUT_HTTP)
 
     def _get(self, url: str, caminho: str) -> httpx.Response:
+        # GET /bully/lider continua publica (o app Flutter consulta sem o
+        # segredo interno), entao aqui nao ha cabecalho nenhum.
         return httpx.get(f"{url}{caminho}", timeout=config.BULLY_TIMEOUT_HTTP)
 
     def _outras_agencias(self) -> list[dict]:
@@ -123,6 +129,17 @@ class ServicoBully:
     def receber_coordenador(self, id_agencia_lider: int, vetor_recebido: list[int]) -> None:
         state = self._app.state
         vetor = state.relogio.ao_receber(vetor_recebido)
+        # Sprint 4 - regra do Bully que faltava: um lider anunciado com ID
+        # MENOR que o meu nao vale. Isso acontece quando uma agencia sobe
+        # antes das outras e se autoproclama lider, e o anuncio chega depois
+        # de uma agencia de ID maior ja ter assumido. Em vez de aceitar,
+        # disputo a lideranca (e vou vencer, pois meu id e maior).
+        if id_agencia_lider < self.id_agencia:
+            state.registro.registrar(
+                "LIDER_MENOR_REJEITADO", vetor, {"lider_anunciado": id_agencia_lider, "agencia": self.id_agencia}
+            )
+            threading.Thread(target=self.iniciar_eleicao, daemon=True).start()
+            return
         with self._lock:
             self._lider_atual = id_agencia_lider
             self._eleicao_em_andamento = False
