@@ -6,8 +6,8 @@ Banco simplificado, particionado em agências independentes, desenvolvido como p
 |---|---|---|---|
 | 1 | Desenvolvimento Web | API REST / MVC | Relógio lógico de Lamport |
 | 2 | Comunicação indireta | Mensageria / Pub-Sub | Relógio vetorial |
-| **3 (este)** | Desenvolvimento Móvel | App Flutter | Consenso (eleição de líder) |
-| 4 | Computação em Nuvem | Containers | Transações distribuídas (2PC/Saga) |
+| 3 | Desenvolvimento Móvel | App Flutter | Consenso (eleição de líder) |
+| **4 (este)** | Computação em Nuvem | Containers | Transações distribuídas (2PC/Saga) |
 
 ---
 
@@ -30,7 +30,7 @@ Banco simplificado, particionado em agências independentes, desenvolvido como p
 - [Limitação conhecida](#limitação-conhecida-e-proposital)
 - [Evidências e vídeo de apresentação](#evidências-e-vídeo-de-apresentação)
 - [Documentação de decisões e respostas](#documentação-de-decisões-e-respostas)
-- [Roadmap dos próximos sprints](#roadmap-dos-próximos-sprints)
+- [Roadmap](#roadmap)
 
 ---
 
@@ -54,7 +54,7 @@ O que esse sprint entregou:
 
 O que esse sprint melhorou, e o que ainda não resolveu: a mensageria durável resolve o problema mais visível do Sprint 1 — uma mensagem publicada para uma agência fora do ar não se perde mais, fica retida na fila até a agência voltar. Mas isso **não** resolve tudo: como as contas ainda vivem em memória (sem persistência em disco/banco), se a agência de destino **reiniciar** antes de consumir a mensagem, a conta que deveria receber o crédito não existe mais quando a agência volta — a mensagem chega, mas não encontra onde aplicar o valor (esse cenário exato é reproduzido e documentado; ver [Limitação conhecida](#limitação-conhecida-e-proposital)).
 
-### Sprint 3 (este)
+### Sprint 3 (concluído)
 
 As 3 agências, que até aqui operavam como pares, passam a eleger uma **líder** entre si usando o **algoritmo de Bully** (GARCIA-MOLINA, 1982): a agência de maior ID entre as ativas sempre vence, e um **heartbeat** periódico detecta a queda da líder e dispara failover automático. Nasce também o primeiro cliente mobile do projeto — um **app Flutter** que reaproveita a mesma API REST do frontend web, com um painel mostrando a líder atual em tempo real. Por ser o primeiro cliente mobile, o app segue o paradigma **offline-first**: continua funcionando com dados em cache e registra operações mesmo sem conexão, sincronizando tudo automaticamente ao reconectar — reaproveitando o **relógio vetorial** do Sprint 2, agora para detectar conflitos entre uma operação feita offline e mudanças que aconteceram na agência nesse meio-tempo.
 
@@ -67,7 +67,25 @@ O que este sprint entrega:
 - Três funcionalidades adicionais: eleição sob demanda, indicador de agências ativas e histórico de líderes na tela.
 - Particionamento, JWT, mensageria/relógio vetorial e o frontend web dos Sprints 1/2 continuam funcionando (regressão verificada).
 
-O que este sprint deliberadamente **não** resolve ainda: a líder eleita é, por enquanto, só informativa — nenhuma operação do banco passa a ser coordenada por ela. É exatamente o papel que ela vai assumir no **Sprint 4**, coordenando transações distribuídas (2PC) entre agências. Da mesma forma, a detecção de conflito offline-first é propositalmente simples: sinaliza que algo mudou na agência enquanto o app estava offline, mas não tenta resolver o conflito sozinha (ver [Sincronização offline-first](#sincronização-offline-first)).
+O que este sprint deliberadamente não resolvia: a líder eleita era, por enquanto, só informativa — nenhuma operação do banco era coordenada por ela. Esse é exatamente o papel que ela assume no **Sprint 4** (ver abaixo), coordenando transações distribuídas (2PC) entre agências. A detecção de conflito offline-first continua propositalmente simples: sinaliza que algo mudou na agência enquanto o app estava offline, mas não tenta resolver o conflito sozinha (ver [Sincronização offline-first](#sincronização-offline-first)).
+
+### Sprint 4 (este)
+
+Desde o Sprint 1 havia uma falha escondida: numa transferência entre agências, o débito na origem e o crédito no destino nunca eram atômicos — se a agência caísse (ou a mensagem se perdesse) entre as duas etapas, o dinheiro saía de uma conta e nunca chegava na outra. Este sprint resolve isso com um protocolo de **transação distribuída de verdade: Two-Phase Commit (2PC)**. A líder eleita pelo Bully no Sprint 3, até aqui só informativa, ganha um trabalho: ela coordena cada transferência, perguntando a cada agência envolvida (a do débito e a do crédito) se pode se comprometer (fase de votação) antes de decidir COMMIT ou ABORT (fase de decisão) e comunicar o resultado a todas.
+
+O 2PC só faz sentido se as agências lembram de promessas depois de cair — por isso o sprint também introduz **persistência em disco** (as contas, antes só em memória, agora são gravadas de forma atômica a cada mudança) e **containers Docker com volumes**, que permitem derrubar e reiniciar uma agência de verdade sem perder o estado. Por fim, o sistema ganha uma nuvem: com o **LocalStack** (emulador local da AWS), as agências continuam em containers e passam a conviver com um fluxo serverless (SNS → SQS → Lambda → S3/DynamoDB) que emite o comprovante de cada transferência.
+
+O que este sprint entrega:
+- Estado durável por agência (contas, reservas e transações 2PC), gravado de forma atômica (arquivo temporário + `fsync` + `os.replace`).
+- As 3 agências em containers Docker (`docker-compose.yml`), com volumes nomeados e `restart: on-failure`.
+- 2PC completo: participante (`agencia/app/services/participante.py` - voto durável, reserva de fundos, idempotência, resolução de dúvida) e coordenador (`coordenador.py` - decisão durável, reentrega, aborto presumido).
+- As rotas internas (Bully e 2PC) protegidas pelo mesmo segredo compartilhado que já existia desde o Sprint 2 (`X-Internal-Secret`); `GET /bully/lider` continua pública.
+- Injeção de falhas reproduzível em 4 pontos exatos do protocolo (`agencia/app/services/falhas.py`) para os testes de recuperação.
+- Um script de observabilidade (`agencia/transacoes.py`) que mostra o estado das transações 2PC em cada agência.
+- Nuvem local com LocalStack: duas funções Lambda em Python (`serverless/`) e o script que cria os recursos AWS (`localstack/init.sh`).
+- Particionamento, JWT, mensageria (alertas de saldo baixo), Bully e o app Flutter dos sprints anteriores continuam funcionando sem regressão (44 testes automatizados, incluindo 17 novos para o 2PC).
+
+O que esse sprint melhorou, e o que ainda não resolve: a atomicidade do 2PC fecha o buraco do Sprint 1 — uma transferência agora é tudo-ou-nada, mesmo sob queda de uma das agências (validado nesta sessão com processos reais e falhas injetadas de verdade; ver a nota de transparência do Sprint 4 no [`RESPOSTAS.md`](RESPOSTAS.md)). O preço é o **bloqueio do 2PC**: se o coordenador cair depois que os participantes já votaram SIM, o dinheiro fica reservado e preso até ele voltar — ninguém mais pode decidir por ele. Resolver isso de verdade exigiria outro protocolo (3PC, Paxos/Raft), fora do escopo deste sprint. A mensageria do Sprint 2 (crédito/confirmação entre agências) sai de uso nas transferências, substituída pelo 2PC; a fila de alerta de saldo baixo continua ativa. Ver [`GUIA_PENDENCIAS_SPRINT4.md`](GUIA_PENDENCIAS_SPRINT4.md) para o que ainda depende de Docker/LocalStack nesta máquina (as evidências em print da seção 4.2 do roteiro).
 
 ---
 
@@ -275,8 +293,7 @@ Consumidor independente que escuta todos os eventos publicados por qualquer agê
 | `GET` | `/contas/{id}` | JWT + dono | Consulta saldo |
 | `POST` | `/contas/{id}/depositar` | JWT + dono | Depósito |
 | `POST` | `/contas/{id}/sacar` | JWT + dono | Saque (respeita limite diário) |
-| `POST` | `/transferencias` | JWT (dono da origem) | Transferência local (síncrona) ou entre agências (publica na fila) |
-| `GET` | `/transferencias/{id_transferencia}` | JWT (dono da origem) | Status de uma transferência entre agências (`PENDENTE`/`CONFIRMADA`/`FALHOU`) |
+| `POST` | `/transferencias` | JWT (dono da origem) | Sprint 4 - transferência (local ou entre agências) coordenada pela líder via 2PC; síncrona, responde `CONCLUIDA` (200) ou `ABORTADA` (422) |
 | `GET` | `/contas/{id}/historico` | JWT + dono | Histórico de eventos da conta (filtros `limit`, `tipo`) |
 | `GET` | `/contas/{id}/limite` | JWT + dono | Consulta limite diário |
 | `PUT` | `/contas/{id}/limite` | JWT + dono | Atualiza limite diário |
@@ -290,8 +307,13 @@ Consumidor independente que escuta todos os eventos publicados por qualquer agê
 | `POST` | `/bully/eleicao/forcar` | pública | Sprint 3, extra - dispara uma nova eleição manualmente |
 | `GET` | `/bully/agencias-ativas` | pública | Sprint 3, extra - quais das 3 agências estão respondendo agora |
 | `GET` | `/bully/historico` | pública | Sprint 3, extra - histórico de eventos e trocas de liderança |
+| `POST` | `/2pc/preparar` | segredo interno | Sprint 4 - fase 1: outra agência pergunta "pode se comprometer com esta operação?" |
+| `POST` | `/2pc/decidir` | segredo interno | Sprint 4 - fase 2: o coordenador comunica COMMIT/ABORT |
+| `POST` | `/2pc/coordenar` | segredo interno | Sprint 4 - outra agência pede para esta (a líder) coordenar uma transferência |
+| `GET` | `/2pc/status/{tx_id}` | segredo interno | Sprint 4 - um participante em dúvida consulta a decisão de uma transação |
+| `GET` | `/2pc/transacoes` | segredo interno | Sprint 4 - estado de todas as coordenações/participações conhecidas por esta agência |
 
-Todas as rotas com `{id}` aplicam o guard de particionamento (`id % 3` precisa bater com a agência) e retornam erros no formato `{"erro": "..."}`. A rota `POST /contas/{id}/creditar-remoto` do Sprint 1 foi **removida** — o crédito remoto agora chega exclusivamente via mensageria.
+Todas as rotas com `{id}` aplicam o guard de particionamento (`id % 3` precisa bater com a agência) e retornam erros no formato `{"erro": "..."}`. A rota `POST /contas/{id}/creditar-remoto` do Sprint 1 foi **removida** — o crédito remoto entre agências agora é feito pelo 2PC (Sprint 4). `POST /bully/eleicao` e `POST /bully/coordenador`, públicas até o Sprint 3, agora também exigem o segredo interno.
 
 ---
 
@@ -455,10 +477,10 @@ evidencias/
 
 ## Documentação de decisões e respostas
 
-Todas as perguntas conceituais dos três roteiros (relógio de Lamport e vetorial, transferências, mensageria, linha do tempo, JWT, frontend, eleição de líder, app Flutter, sincronização offline-first) e as justificativas de design (modelo de credencial, autorização, segredos, escolha do limite diário, estorno em caso de falha de publicação, ausência de autenticação nas rotas de Bully) estão respondidas em detalhe em [`RESPOSTAS.md`](RESPOSTAS.md), incluindo a declaração de uso de IA exigida pelos roteiros dos Sprints 2 e 3.
+Todas as perguntas conceituais dos quatro roteiros (relógio de Lamport e vetorial, transferências, mensageria, linha do tempo, JWT, frontend, eleição de líder, app Flutter, sincronização offline-first, persistência, 2PC, recuperação de falhas, LocalStack) e as justificativas de design estão respondidas em detalhe em [`RESPOSTAS.md`](RESPOSTAS.md), incluindo a declaração de uso de IA exigida pelos roteiros dos Sprints 2, 3 e 4.
 
 ---
 
-## Roadmap dos próximos sprints
+## Roadmap
 
-- **Sprint 4** — Deploy em containers, com transações distribuídas de verdade (2PC/Saga): a líder eleita no Sprint 3 passa a coordenar as transações entre agências.
+Os 4 sprints planejados para o projeto estão concluídos. O que ficou pendente de validação nesta máquina (Docker Desktop e uma conta LocalStack, indisponíveis no ambiente onde o Sprint 4 foi implementado) está documentado em [`GUIA_PENDENCIAS_SPRINT4.md`](GUIA_PENDENCIAS_SPRINT4.md).
