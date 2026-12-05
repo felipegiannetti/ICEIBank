@@ -16,6 +16,10 @@ class ContaResponse(BaseModel):
     id: int
     nome_aluno: str
     saldo: float
+    # Sprint 4 - 2PC: quanto do saldo esta reservado por transacoes
+    # distribuidas em andamento, e quanto realmente pode ser gasto agora.
+    reservado: float = 0.0
+    disponivel: float | None = None
     vetor_atual: list[int] | None = None
 
 

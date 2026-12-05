@@ -38,10 +38,13 @@ def criar_conta(body: CriarContaRequest, request: Request):
             id=body.id, nome_aluno=body.nome_aluno, senha_hash=hash_senha(body.senha), saldo=body.saldo_inicial
         )
         state.contas.criar(conta)
+        state.estado.salvar()
         state.registro.registrar(
             "CRIAR_CONTA", ts, {"id": body.id, "nome_aluno": body.nome_aluno, "saldo_inicial": body.saldo_inicial}
         )
-        return conta
+        return ContaResponse(
+            id=conta.id, nome_aluno=conta.nome_aluno, saldo=conta.saldo, reservado=0.0, disponivel=conta.saldo
+        )
 
 
 @router.get("/{id_conta}", response_model=ContaResponse)
@@ -54,7 +57,12 @@ def consultar_saldo(id_conta: int, request: Request, _: int = Depends(exigir_don
     # proxima sincronizacao, para a agencia saber se algo mudou enquanto
     # ele estava offline (ver /{id_conta}/sincronizar abaixo).
     return ContaResponse(
-        id=conta.id, nome_aluno=conta.nome_aluno, saldo=conta.saldo, vetor_atual=state.relogio.obter_vetor_atual()
+        id=conta.id,
+        nome_aluno=conta.nome_aluno,
+        saldo=conta.saldo,
+        reservado=conta.reservado,
+        disponivel=conta.saldo_disponivel(),
+        vetor_atual=state.relogio.obter_vetor_atual(),
     )
 
 
@@ -68,8 +76,15 @@ def depositar(id_conta: int, body: ValorRequest, request: Request, _: int = Depe
 
         ts = state.relogio.evento_local()
         conta.saldo += body.valor
+        state.estado.salvar()
         state.registro.registrar("DEPOSITO", ts, {"id": id_conta, "valor": body.valor, "novo_saldo": conta.saldo})
-        return conta
+        return ContaResponse(
+            id=conta.id,
+            nome_aluno=conta.nome_aluno,
+            saldo=conta.saldo,
+            reservado=conta.reservado,
+            disponivel=conta.saldo_disponivel(),
+        )
 
 
 @router.post("/{id_conta}/sacar", response_model=ContaResponse)
@@ -79,8 +94,12 @@ def sacar(id_conta: int, body: ValorRequest, request: Request, _: int = Depends(
         conta = state.contas.obter(id_conta)
         if not conta:
             raise HTTPException(status_code=404, detail="Conta não encontrada nesta agência.")
-        if conta.saldo < body.valor:
-            raise HTTPException(status_code=400, detail="Saldo insuficiente.")
+        # Sprint 4 - 2PC: o saldo que pode ser gasto e o disponivel, nao o
+        # saldo bruto. Se parte do dinheiro esta reservada por uma
+        # transferencia distribuida em andamento, ela nao pode ser sacada
+        # duas vezes (ver app/models/conta.py, saldo_disponivel()).
+        if conta.saldo_disponivel() < body.valor:
+            raise HTTPException(status_code=422, detail="Saldo insuficiente (parte está reservada por uma transação em andamento).")
 
         try:
             conta.consumir_limite_diario(body.valor)
@@ -101,9 +120,16 @@ def sacar(id_conta: int, body: ValorRequest, request: Request, _: int = Depends(
         saldo_antes = conta.saldo
         ts = state.relogio.evento_local()
         conta.saldo -= body.valor
+        state.estado.salvar()
         state.registro.registrar("SAQUE", ts, {"id": id_conta, "valor": body.valor, "novo_saldo": conta.saldo})
         verificar_e_alertar_saldo_baixo(request.app, conta, saldo_antes)
-        return conta
+        return ContaResponse(
+            id=conta.id,
+            nome_aluno=conta.nome_aluno,
+            saldo=conta.saldo,
+            reservado=conta.reservado,
+            disponivel=conta.saldo_disponivel(),
+        )
 
 
 @router.get("/{id_conta}/historico", response_model=HistoricoResponse)
@@ -148,6 +174,7 @@ def atualizar_limite(id_conta: int, body: AtualizarLimiteRequest, request: Reque
 
         conta.limite_diario = body.novo_limite
         ts = state.relogio.evento_local()
+        state.estado.salvar()
         state.registro.registrar("LIMITE_ATUALIZADO", ts, {"id": id_conta, "novo_limite": body.novo_limite})
 
         conta.resetar_uso_diario_se_necessario()
@@ -218,9 +245,15 @@ def sincronizar(id_conta: int, body: SincronizarRequest, request: Request, _: in
             ts = state.relogio.evento_local()
             conta.saldo -= body.valor
 
+        state.estado.salvar()
         state.registro.registrar(
             "SINCRONIZACAO_OFFLINE", ts, {"id": id_conta, "tipo": body.tipo, "valor": body.valor, "novo_saldo": conta.saldo}
         )
         return ContaResponse(
-            id=conta.id, nome_aluno=conta.nome_aluno, saldo=conta.saldo, vetor_atual=state.relogio.obter_vetor_atual()
+            id=conta.id,
+            nome_aluno=conta.nome_aluno,
+            saldo=conta.saldo,
+            reservado=conta.reservado,
+            disponivel=conta.saldo_disponivel(),
+            vetor_atual=state.relogio.obter_vetor_atual(),
         )
