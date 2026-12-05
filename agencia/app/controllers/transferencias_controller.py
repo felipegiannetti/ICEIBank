@@ -54,12 +54,10 @@ def transferir(
     if resultado["resultado"] == "COMMIT":
         return TransferenciaResponse(mensagem="Transferência concluída.", tx_id=resultado["tx_id"], status="CONCLUIDA")
 
-    raise HTTPException(
-        status_code=422,
-        detail={
-            "mensagem": "Transferência abortada.",
-            "tx_id": resultado["tx_id"],
-            "status": "ABORTADA",
-            "motivos": resultado.get("motivos", []),
-        },
-    )
+    # Sprint 4 - detail como string simples (nao um dict), para ficar
+    # consistente com todo o resto da API (o exception_handler global em
+    # main.py devolve {"erro": detail} - um dict aqui vazaria como objeto
+    # para o frontend em vez de uma mensagem legivel).
+    motivos = resultado.get("motivos", [])
+    mensagem = "Transferência abortada." + (f" {' '.join(motivos)}" if motivos else "")
+    raise HTTPException(status_code=422, detail=mensagem)

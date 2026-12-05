@@ -89,10 +89,10 @@ export const api = {
 
   sacar: (id, valor) => request(`/contas/${id}/sacar`, { method: "POST", body: { valor } }),
 
+  // Sprint 4: a transferencia agora e sempre sincrona (2PC) - nao ha mais
+  // rota de status para acompanhar (ver TransferenciaPage.jsx).
   transferir: (idOrigem, idDestino, valor) =>
     request("/transferencias", { method: "POST", body: { id_origem: idOrigem, id_destino: idDestino, valor } }),
-
-  statusTransferencia: (idTransferencia) => request(`/transferencias/${idTransferencia}`),
 
   notificacoes: (id) => request(`/contas/${id}/notificacoes`),
 
