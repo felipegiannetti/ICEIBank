@@ -25,6 +25,13 @@ class Conta:
     limite_diario: float = DEFAULT_LIMITE_DIARIO
     uso_diario: float = 0.0
     data_uso_diario: date = field(default_factory=date.today)
+    # Sprint 4 - Two-Phase Commit: quando esta agencia vota SIM num debito,
+    # o valor fica reservado (continua no saldo, mas nao pode ser gasto por
+    # outra operacao) ate a decisao final chegar. Ver saldo_disponivel().
+    reservado: float = 0.0
+
+    def saldo_disponivel(self) -> float:
+        return self.saldo - self.reservado
 
     def resetar_uso_diario_se_necessario(self) -> None:
         hoje = date.today()
@@ -49,10 +56,15 @@ class Conta:
 
 
 class ContaStore:
-    """Armazenamento em memoria das contas desta agencia (sem banco de dados, por design do Sprint 1)."""
+    """Vitrine das contas desta agencia, com a mesma API usada desde o
+    Sprint 1 (existe/obter/criar). Desde o Sprint 4, quem de fato possui o
+    dicionario e o EstadoDuravel (app/services/armazenamento.py): o
+    ContaStore recebe essa referencia e a usa diretamente, para que uma
+    mudanca feita por aqui seja persistida quando EstadoDuravel.salvar() for
+    chamado em seguida pelo controller."""
 
-    def __init__(self):
-        self._contas: dict[int, Conta] = {}
+    def __init__(self, contas: Optional[dict[int, "Conta"]] = None):
+        self._contas: dict[int, Conta] = contas if contas is not None else {}
 
     def existe(self, id_conta: int) -> bool:
         return id_conta in self._contas
