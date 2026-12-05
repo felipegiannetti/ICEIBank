@@ -15,6 +15,15 @@ from app.services.event_log import RegistroEventos
 from app.services.relogio_vetorial import RelogioVetorial
 
 
+class _EstadoFalso:
+    """Sprint 4: contas_controller agora chama state.estado.salvar() apos
+    toda mutacao - aqui nao ha disco de verdade para persistir, so um
+    stub que aceita a chamada."""
+
+    def salvar(self) -> None:
+        pass
+
+
 def _criar_app_teste(pasta_dados: Path) -> FastAPI:
     """App minimalista so com o router de contas - sem lifespan de
     RabbitMQ/Bully, para testar /contas/{id}/sincronizar isoladamente (ver
@@ -25,6 +34,7 @@ def _criar_app_teste(pasta_dados: Path) -> FastAPI:
     with patch("app.services.event_log.PASTA_DADOS", pasta_dados):
         app.state.registro = RegistroEventos("teste-sincronizacao", 0)
     app.state.contas = ContaStore()
+    app.state.estado = _EstadoFalso()
     app.state.lock = threading.RLock()
     app.include_router(contas_controller.router)
 
