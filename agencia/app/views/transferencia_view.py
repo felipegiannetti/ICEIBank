@@ -8,19 +8,12 @@ class TransferenciaRequest(BaseModel):
 
 
 class TransferenciaResponse(BaseModel):
+    """Sprint 4: a transferencia agora e sempre sincrona - o 2PC decide
+    COMMIT ou ABORT dentro da propria requisicao (ver protocolo_controller
+    e transferencias_controller). Nao ha mais estado 'PENDENTE' para
+    acompanhar via polling (Sprint 2)."""
+
     mensagem: str
-    # None numa transferencia local (concluida de forma sincrona, na hora).
-    # Preenchido numa transferencia entre agencias, que agora e assincrona -
-    # a resposta so confirma que a mensagem foi publicada, nao que o
-    # credito ja foi aplicado do outro lado.
-    id_transferencia: str | None = None
-    status: str
-
-
-class StatusTransferenciaResponse(BaseModel):
-    id_transferencia: str
-    id_origem: int
-    id_destino: int
-    valor: float
-    status: str
-    motivo: str | None = None
+    tx_id: str
+    status: str  # "CONCLUIDA" ou "ABORTADA"
+    motivos: list[str] = []

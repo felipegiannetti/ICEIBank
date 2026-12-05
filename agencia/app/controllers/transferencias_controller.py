@@ -1,13 +1,20 @@
-import uuid
+"""Sprint 4 - transferencia entre contas via Two-Phase Commit.
+
+Ate o Sprint 3, uma transferencia entre agencias debitava a origem e so
+depois publicava o credito no RabbitMQ (Sprint 2): se a agencia de origem
+caisse, ou a mensagem se perdesse, entre essas duas etapas, o dinheiro saia
+de uma conta e nunca chegava na outra (ver ROTEIRO_SPRINT_1.md). Agora toda
+transferencia - mesmo entre contas da MESMA agencia - passa pelo 2PC,
+coordenado pela agencia que o Bully elegeu lider: qualquer agencia pode
+RECEBER o pedido do cliente, mas so a lider COORDENA.
+"""
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 
-from app.config import agencia_responsavel
-from app.models.conta import LimiteExcedidoError
+from app import config
 from app.security import get_id_conta_autenticada
-from app.services.handlers import verificar_e_alertar_saldo_baixo
-from app.services.mensageria import MensageriaIndisponivel
-from app.views.transferencia_view import StatusTransferenciaResponse, TransferenciaRequest, TransferenciaResponse
+from app.services import cliente_interno
+from app.views.transferencia_view import TransferenciaRequest, TransferenciaResponse
 
 router = APIRouter(tags=["transferencias"])
 
@@ -18,140 +25,41 @@ def transferir(
 ):
     if body.id_origem != id_autenticado:
         raise HTTPException(status_code=403, detail="Você só pode transferir a partir da sua própria conta.")
+    if body.id_origem == body.id_destino:
+        raise HTTPException(status_code=400, detail="Origem e destino devem ser diferentes.")
 
     state = request.app.state
+    lider = state.bully.lider_atual()
+    if lider is None:
+        raise HTTPException(status_code=503, detail="Sem líder eleito no momento. Tente novamente.")
 
-    with state.lock:
-        conta_origem = state.contas.obter(body.id_origem)
-        if not conta_origem:
-            raise HTTPException(status_code=404, detail="Conta de origem não encontrada nesta agência.")
-        if conta_origem.saldo < body.valor:
-            raise HTTPException(status_code=400, detail="Saldo insuficiente.")
-
+    if lider == state.id_agencia:
+        resultado = state.coordenador.coordenar(body.id_origem, body.id_destino, body.valor)
+    else:
+        url_lider = next(a for a in config.AGENCIAS if a["id"] == lider)["url"]
         try:
-            conta_origem.consumir_limite_diario(body.valor)
-        except LimiteExcedidoError as erro:
-            vetor_falha = state.relogio.evento_local()
-            state.registro.registrar(
-                "TRANSFERENCIA_REJEITADA_LIMITE",
-                vetor_falha,
-                {
-                    "id_origem": body.id_origem,
-                    "id_destino": body.id_destino,
-                    "valor": body.valor,
-                    "limite_diario": conta_origem.limite_diario,
-                    "uso_diario": conta_origem.uso_diario,
-                },
-            )
-            raise HTTPException(status_code=400, detail=str(erro))
-
-        agencia_destino = agencia_responsavel(body.id_destino)
-
-        # O debito e sempre local, pois esta agencia e a dona da conta de origem.
-        saldo_antes_debito = conta_origem.saldo
-        vetor_debito = state.relogio.evento_local()
-        conta_origem.saldo -= body.valor
-        state.registro.registrar(
-            "TRANSFERENCIA_DEBITO",
-            vetor_debito,
-            {"id_origem": body.id_origem, "id_destino": body.id_destino, "valor": body.valor},
-        )
-        verificar_e_alertar_saldo_baixo(request.app, conta_origem, saldo_antes_debito)
-
-        if agencia_destino == state.id_agencia:
-            # Caso simples: mesma agencia, credita direto - sem ao_enviar/ao_receber,
-            # pois nao ha nenhuma mensagem cruzando a fronteira entre processos.
-            conta_destino = state.contas.obter(body.id_destino)
-            if not conta_destino:
-                conta_origem.saldo += body.valor
-                conta_origem.estornar_limite_diario(body.valor)
-                raise HTTPException(status_code=404, detail="Conta de destino não encontrada.")
-
-            vetor_credito = state.relogio.evento_local()
-            conta_destino.saldo += body.valor
-            state.registro.registrar(
-                "TRANSFERENCIA_CREDITO",
-                vetor_credito,
+            resposta = cliente_interno.post(
+                url_lider,
+                "/2pc/coordenar",
                 {"id_origem": body.id_origem, "id_destino": body.id_destino, "valor": body.valor},
+                timeout=15.0,
             )
-            return TransferenciaResponse(mensagem="Transferência concluída (mesma agência).", status="CONCLUIDA")
-
-        # Caso entre agencias: em vez de chamar a outra agencia diretamente
-        # (Sprint 1), publicamos um evento na exchange do RabbitMQ. A agencia
-        # de destino consome quando estiver disponivel - mesmo que esteja
-        # fora do ar agora, a mensagem fica retida na fila (durable) e e
-        # entregue quando ela voltar.
-        id_transferencia = str(uuid.uuid4())
-        vetor_envio = state.relogio.ao_enviar()
-        try:
-            state.publicador.publicar(
-                f"agencia.{agencia_destino}.creditar",
-                {
-                    "id_transferencia": id_transferencia,
-                    "id_conta": body.id_destino,
-                    "valor": body.valor,
-                    "vetor_envio": vetor_envio,
-                    "origem_agencia": state.id_agencia,
-                },
-            )
-        except MensageriaIndisponivel as erro:
-            # Diferente do Sprint 1 (onde uma chamada REST podia falhar por
-            # timeout, deixando o resultado incerto), aqui a publicacao com
-            # confirm_delivery so falha quando temos CERTEZA de que a
-            # mensagem nao saiu - entao podemos estornar com seguranca o
-            # debito e o consumo do limite diario, sem risco de duplicar
-            # dinheiro se a mensagem tiver sido entregue de qualquer jeito.
-            conta_origem.saldo += body.valor
-            conta_origem.estornar_limite_diario(body.valor)
-            vetor_falha = state.relogio.evento_local()
-            state.registro.registrar(
-                "TRANSFERENCIA_FALHOU",
-                vetor_falha,
-                {
-                    "id_origem": body.id_origem,
-                    "id_destino": body.id_destino,
-                    "valor": body.valor,
-                    "erro": str(erro),
-                },
-            )
+            resultado = resposta.json()
+        except Exception:
             raise HTTPException(
                 status_code=503,
-                detail="Serviço de mensageria indisponível. A transferência não foi publicada e o débito foi estornado.",
+                detail="Coordenador indisponível. Nada foi aplicado localmente; tente novamente.",
             )
 
-        state.registro.registrar(
-            "TRANSFERENCIA_PUBLICADA",
-            vetor_envio,
-            {
-                "id_transferencia": id_transferencia,
-                "id_origem": body.id_origem,
-                "id_destino": body.id_destino,
-                "valor": body.valor,
-            },
-        )
-        state.transferencias[id_transferencia] = {
-            "id_origem": body.id_origem,
-            "id_destino": body.id_destino,
-            "valor": body.valor,
-            "status": "PENDENTE",
-            "motivo": None,
-        }
-        return TransferenciaResponse(
-            mensagem="Transferência publicada para a agência de destino (entrega assíncrona).",
-            id_transferencia=id_transferencia,
-            status="PENDENTE",
-        )
+    if resultado["resultado"] == "COMMIT":
+        return TransferenciaResponse(mensagem="Transferência concluída.", tx_id=resultado["tx_id"], status="CONCLUIDA")
 
-
-@router.get("/transferencias/{id_transferencia}", response_model=StatusTransferenciaResponse)
-def consultar_status_transferencia(
-    id_transferencia: str, request: Request, id_autenticado: int = Depends(get_id_conta_autenticada)
-):
-    state = request.app.state
-    with state.lock:
-        transferencia = state.transferencias.get(id_transferencia)
-        if not transferencia:
-            raise HTTPException(status_code=404, detail="Transferência não encontrada.")
-        if transferencia["id_origem"] != id_autenticado:
-            raise HTTPException(status_code=403, detail="Você não tem permissão para ver esta transferência.")
-        return StatusTransferenciaResponse(id_transferencia=id_transferencia, **transferencia)
+    raise HTTPException(
+        status_code=422,
+        detail={
+            "mensagem": "Transferência abortada.",
+            "tx_id": resultado["tx_id"],
+            "status": "ABORTADA",
+            "motivos": resultado.get("motivos", []),
+        },
+    )
