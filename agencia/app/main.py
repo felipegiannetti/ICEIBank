@@ -15,13 +15,18 @@ from app.controllers import (
     bully_controller,
     contas_controller,
     interno_controller,
+    protocolo_controller,
     transferencias_controller,
 )
 from app.models.conta import ContaStore
+from app.services.armazenamento import EstadoDuravel
 from app.services.bully_service import ServicoBully
+from app.services.coordenador import Coordenador
 from app.services.event_log import RegistroEventos
-from app.services.handlers import aplicar_credito, processar_alerta, processar_confirmacao
+from app.services.eventos_nuvem import EventosNuvem
+from app.services.handlers import processar_alerta
 from app.services.mensageria import Consumidor, Publicador
+from app.services.participante import Participante
 from app.services.relogio_vetorial import RelogioVetorial
 
 
@@ -40,17 +45,12 @@ def criar_app() -> FastAPI:
 
         # Consumidores: cada um roda numa thread daemon propria, com sua
         # propria conexao com o broker (ver services/mensageria.py).
+        # Sprint 4: as filas de credito/confirmacao do Sprint 2 (usadas so
+        # para transferencia entre agencias) saem de uso - essa travessia
+        # agora e feita pelo 2PC (ver transferencias_controller.py e
+        # RESPOSTAS.md, Parte C, Pergunta 4). A fila de alerta de saldo
+        # baixo (funcionalidade adicional) continua.
         consumidores = [
-            Consumidor(
-                config.fila_creditos(id_agencia),
-                lambda msg: aplicar_credito(app, msg),
-                nome=f"agencia-{id_agencia}-creditos",
-            ),
-            Consumidor(
-                config.fila_confirmacoes(id_agencia),
-                lambda msg: processar_confirmacao(app, msg),
-                nome=f"agencia-{id_agencia}-confirmacoes",
-            ),
             Consumidor(
                 config.fila_alertas(id_agencia),
                 lambda msg: processar_alerta(app, msg),
@@ -68,8 +68,15 @@ def criar_app() -> FastAPI:
         threading.Thread(target=app.state.bully.iniciar_eleicao, daemon=True).start()
         app.state.bully.iniciar_heartbeat_loop()
 
+        # Sprint 4 - 2PC: loop de reentrega de decisoes (coordenador) e de
+        # resolucao de transacoes em duvida (participante).
+        app.state.coordenador.iniciar_reentrega()
+        app.state.participante.iniciar_resolucao()
+
         yield
 
+        app.state.participante.parar()
+        app.state.coordenador.parar()
         app.state.bully.parar_heartbeat()
         for consumidor in consumidores:
             consumidor.parar()
@@ -90,22 +97,32 @@ def criar_app() -> FastAPI:
     app.state.id_agencia = id_agencia
     app.state.relogio = RelogioVetorial(id_agencia, config.NUMERO_AGENCIAS)
     app.state.registro = RegistroEventos(f"agencia-{id_agencia}", id_agencia)
-    app.state.contas = ContaStore()
+
+    # Sprint 4 - estado duravel (contas, reservas e transacoes 2PC), gravado
+    # em disco de forma atomica (ver services/armazenamento.py). ContaStore
+    # agora e so uma vitrine por cima do mesmo dicionario: toda mutacao de
+    # conta precisa ser seguida de app.state.estado.salvar().
+    app.state.estado = EstadoDuravel(id_agencia)
+    app.state.contas = ContaStore(app.state.estado.contas)
     app.state.bully = ServicoBully(app, id_agencia, config.AGENCIAS)
+    app.state.eventos_nuvem = EventosNuvem(id_agencia, app.state.relogio, app.state.registro)
+    app.state.participante = Participante(id_agencia, app.state.estado, app.state.relogio, app.state.registro)
+    app.state.coordenador = Coordenador(
+        id_agencia, app.state.estado, app.state.relogio, app.state.registro, app.state.eventos_nuvem
+    )
+
+    # Sprint 4, Parte C - recuperacao ANTES de aceitar qualquer requisicao:
+    # decide o destino (aborto presumido) das transacoes que esta agencia
+    # coordenava e que ficaram "PREPARANDO" quando ela caiu.
+    app.state.coordenador.recuperar()
 
     # Estado em memoria introduzido no Sprint 2:
-    # - lock: protege contas/relogio/transferencias contra a corrida entre
-    #   as requisicoes HTTP (rodando em threads do threadpool do uvicorn) e
-    #   as threads dos consumidores de mensageria, que tambem mutam conta.
-    # - transferencias: status (PENDENTE/CONFIRMADA/FALHOU) de cada
-    #   transferencia entre agencias publicada por ESTA agencia.
-    # - creditos_aplicados: dedupe de credito remoto (mensagens podem ser
-    #   reentregues pelo broker se o ack se perder).
+    # - lock: protege contas/relogio contra a corrida entre as requisicoes
+    #   HTTP (rodando em threads do threadpool do uvicorn) e as threads dos
+    #   consumidores de mensageria, que tambem mutam conta.
     # - notificacoes: alertas de saldo baixo ja consumidos, por conta
     #   (funcionalidade adicional).
     app.state.lock = threading.RLock()
-    app.state.transferencias = {}
-    app.state.creditos_aplicados = set()
     app.state.notificacoes = {}
 
     app.include_router(auth_controller.router)
@@ -113,6 +130,7 @@ def criar_app() -> FastAPI:
     app.include_router(transferencias_controller.router)
     app.include_router(interno_controller.router)
     app.include_router(bully_controller.router)
+    app.include_router(protocolo_controller.router)
 
     @app.exception_handler(HTTPException)
     async def http_exception_handler(request: Request, exc: HTTPException):
