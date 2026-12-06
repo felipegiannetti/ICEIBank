@@ -477,7 +477,7 @@ evidencias/
 
 ## Documentação de decisões e respostas
 
-Todas as perguntas conceituais dos quatro roteiros (relógio de Lamport e vetorial, transferências, mensageria, linha do tempo, JWT, frontend, eleição de líder, app Flutter, sincronização offline-first, persistência, 2PC, recuperação de falhas, LocalStack) e as justificativas de design estão respondidas em detalhe em [`RESPOSTAS.md`](RESPOSTAS.md), incluindo a declaração de uso de IA exigida pelos roteiros dos Sprints 2, 3 e 4.
+Todas as perguntas conceituais dos quatro roteiros (relógio de Lamport e vetorial, transferências, mensageria, linha do tempo, JWT, frontend, eleição de líder, app Flutter, sincronização offline-first, persistência, 2PC, recuperação de falhas, LocalStack) e as justificativas de design estão respondidas em detalhe em [`RESPOSTAS.md`](RESPOSTAS.md), incluindo a declaração de uso de IA de cada sprint.
 
 ---
 

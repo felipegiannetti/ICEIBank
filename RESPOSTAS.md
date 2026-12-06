@@ -2,6 +2,10 @@
 
 ## Sprint 1
 
+### Nota de transparencia sobre uso de IA (exigida pelo roteiro)
+
+Foi utilizado o Claude Sonnet 5 para auxiliar no desenvolvimento deste sprint.
+
 ### Parte B - Relogio de Lamport (secao 6.4)
 
 **1. Por que `max(contador_local, timestampRecebido) + 1` ao receber, em vez de adotar o timestamp recebido diretamente?**
@@ -125,6 +129,10 @@ Foram implementadas duas funcionalidades adicionais (alem do minimo de uma exigi
 
 ## Sprint 2
 
+### Nota de transparencia sobre uso de IA (exigida pelo roteiro)
+
+Foi utilizado o Claude Sonnet 5 para auxiliar no desenvolvimento deste sprint.
+
 ### Parte B - Relogio vetorial (secao 6.4)
 
 **1. Com 3 agencias, o vetor tem 3 posicoes. Se o sistema crescesse para 10, o que aconteceria com o tamanho de cada vetor? Isso e um problema?**
@@ -233,6 +241,10 @@ Todos os prints foram feitos com a aplicacao rodando contra um RabbitMQ gerencia
 | `extra-saldo-baixo/` | `funcionalidade-adicional-saldo-baixo.png` | Dashboard com o aviso de saldo baixo (R$ 40,00, abaixo do limite de R$ 50,00) |
 
 ## Sprint 3
+
+### Nota de transparencia sobre uso de IA (exigida pelo roteiro)
+
+Foi utilizado o Claude Sonnet 5 para auxiliar no desenvolvimento deste sprint.
 
 ### Parte A - Eleição de líder / Bully (secao 5.5)
 
@@ -380,6 +392,10 @@ Todas as evidências abaixo (Partes A-F e os 3 extras) foram capturadas nesta se
 Falta apenas o vídeo de apresentação (`evidencias/sprint3/apresentacao-sprint3.mp4`), a ser gravado pela pessoa estudante seguindo `evidencias/sprint3/ROTEIRO_VIDEO_SPRINT3.md`.
 
 ## Sprint 4
+
+### Nota de transparencia sobre uso de IA (exigida pelo roteiro)
+
+Foi utilizado o Claude Sonnet 5 para auxiliar no desenvolvimento deste sprint.
 
 > 1. **Publicação na nuvem bloqueava a transferência.** `Coordenador.coordenar` chamava `eventos_nuvem.publicar_decisao` de forma síncrona entre decidir e responder ao cliente - o comentário no código já dizia "fora do caminho crítico", mas a chamada não era. Com o LocalStack lento ou fora do ar, cada transferência levava ~24s (o timeout do boto3) em vez de responder na hora. Corrigido movendo a chamada para uma thread daemon própria (`agencia/app/services/coordenador.py`) e adicionando timeouts agressivos e sem retry ao cliente boto3 (`agencia/app/services/eventos_nuvem.py`), já que um best-effort não deveria herdar os retries padrão do SDK. Verificado: a mesma transferência caiu de ~24,3s para ~0,16s, e voltou a responder rápido mesmo com o LocalStack inteiro parado (print `nuvem-fora-do-ar.png`, transferência concluída em 88ms enquanto `NUVEM_PUBLICACAO_FALHOU` era logado em segundo plano).
 > 2. **`GET /comprovantes/{tx_id}` devolvia 502.** O DynamoDB devolve números como `Decimal` via boto3, que o `json.dumps` padrão não serializa - a Lambda `consultar-comprovante` quebrava com `TypeError` ao montar a resposta. Corrigido com um `json.JSONEncoder` dedicado (`serverless/consultar_comprovante/handler.py`) que converte `Decimal` para `int` (quando exato) ou `float`.
