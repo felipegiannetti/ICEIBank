@@ -1,7 +1,7 @@
 # Roteiro do vídeo de apresentação — ICEIBank Sprint 4
 ### Na tela: o PowerShell (vários terminais/abas) e, quando fizer sentido, o Docker Desktop (aba Containers) só para mostrar os 4 containers no ar de relance. Nenhum código precisa aparecer - tudo que é implementação você **explica falando**, apontando os logs e as respostas da API.
 
-Duração alvo: **16–20 minutos** (é o sprint mais extenso até aqui - 2PC completo, 5 cenários de falha e nuvem local). Grave com o **OBS Studio** (o mesmo já usado no Sprint 3), usando o botão **Pausar gravação** nos pontos marcados com ⏸, sempre que for trocar variável de ambiente, recriar um container ou esperar alguns segundos sem nada novo para mostrar.
+Duração alvo: **10–12 minutos** (validado com a narração real: ~7,9 min de fala com a voz "Microsoft Daniel" em Rate 2, mais o tempo de comandos/esperas que ficam visíveis no vídeo - o resto é cortado com o botão de pausa). Grave com o **OBS Studio** (o mesmo já usado no Sprint 3), usando o botão **Pausar gravação** nos pontos marcados com ⏸, sempre que for trocar variável de ambiente, recriar um container ou esperar alguns segundos sem nada novo para mostrar.
 
 Os blocos 7 (bloqueio) e 10/11 (nuvem local) são **obrigatórios e não podem ser cortados** - são o cenário mais importante da Parte D e o critério de maior peso (4 pontos) da rubrica. Se faltar tempo, encurte a narração dos blocos 5/6 (eles repetem a mesma mecânica do bloco 4 com uma variação pequena) em vez de pular algum.
 
