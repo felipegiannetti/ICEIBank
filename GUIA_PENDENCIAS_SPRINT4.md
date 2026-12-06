@@ -1,8 +1,10 @@
 # Guia passo a passo — o que falta para fechar a Sprint 4
 
+> **Concluído.** Todo este guia foi executado numa sessão posterior, já com Docker Desktop e uma conta LocalStack disponíveis: os 13 prints da seção 4.2 estão em `evidencias/sprint4/`, e a nota de transparência no topo da seção "Sprint 4" do `RESPOSTAS.md` documenta o que foi validado (incluindo dois bugs reais encontrados e corrigidos nessa execução). Este guia fica mantido como registro do passo a passo seguido.
+
 Todo o código do Sprint 4 já está pronto e commitado: persistência durável (`agencia/app/services/armazenamento.py`), o 2PC completo (`participante.py`/`coordenador.py`), as rotas internas protegidas, o Dockerfile e o `docker-compose.yml`, o script de observabilidade (`agencia/transacoes.py`) e as duas Lambdas + `localstack/init.sh` da Parte F. As Partes A-C foram validadas de ponta a ponta nesta sessão rodando as 3 agências como processos Python reais (ver a nota de transparência no topo da seção "Sprint 4" do `RESPOSTAS.md`).
 
-O que falta é o que só pode ser feito nesta máquina, com Docker Desktop e uma conta LocalStack — nenhuma das duas coisas estava disponível no ambiente desta sessão.
+O que faltava era o que só podia ser feito numa máquina com Docker Desktop e uma conta LocalStack — nenhuma das duas coisas estava disponível no ambiente da sessão original em que este guia foi escrito.
 
 ---
 
