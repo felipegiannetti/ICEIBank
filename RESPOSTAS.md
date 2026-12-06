@@ -512,7 +512,7 @@ Latência e limites de cold start: no LocalStack, a primeira invocação de uma 
 
 **Por que essa escolha:** o 2PC é a parte do sprint com a lógica mais sutil e mais fácil de quebrar silenciosamente numa refatoração futura (ex.: trocar a ordem de "gravar antes de responder" por engano) - testes automatizados que não dependem de Docker nem de uma conta LocalStack real são o que garante, de forma repetível e rápida (os 44 testes rodam em ~3 segundos), que essas invariantes continuam valendo a cada mudança, sem depender de alguém lembrar de reproduzir manualmente os 5 cenários de falha da Parte D antes de cada commit.
 
-**Evidência:** execução real nesta sessão - `python -m unittest discover -s tests -v` terminando em `OK` (44 testes). Ver também a tabela de cenários reais da Parte D acima, que reproduz (fora dos testes automatizados) os mesmos invariantes com processos de verdade.
+**Evidência:** execução real, com `Get-Date` visível - `python -m unittest discover -s tests -v` terminando em `OK` (44 testes), print `funcionalidade-adicional-testes-2pc.png`. Ver também a tabela de cenários reais da Parte D acima, que reproduz (fora dos testes automatizados) os mesmos invariantes com processos de verdade.
 
 ### Pendências explícitas do Sprint 4
 
