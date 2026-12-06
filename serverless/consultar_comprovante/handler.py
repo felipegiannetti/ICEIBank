@@ -8,6 +8,7 @@ nao encontrar nada, tenta o S3 (o comprovante completo) antes de responder
 
 import json
 import os
+from decimal import Decimal
 
 import boto3
 from botocore.exceptions import ClientError
@@ -20,11 +21,21 @@ s3 = boto3.client("s3", endpoint_url=ENDPOINT)
 dynamo = boto3.resource("dynamodb", endpoint_url=ENDPOINT)
 
 
+class _CodificadorDecimal(json.JSONEncoder):
+    """O boto3 devolve numeros do DynamoDB como Decimal, que o json padrao
+    nao sabe serializar - converte para int quando exato, senao float."""
+
+    def default(self, o):
+        if isinstance(o, Decimal):
+            return int(o) if o % 1 == 0 else float(o)
+        return super().default(o)
+
+
 def _resposta(status: int, corpo: dict) -> dict:
     return {
         "statusCode": status,
         "headers": {"Content-Type": "application/json"},
-        "body": json.dumps(corpo, ensure_ascii=False),
+        "body": json.dumps(corpo, ensure_ascii=False, cls=_CodificadorDecimal),
     }
 
 
