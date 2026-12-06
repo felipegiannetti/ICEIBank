@@ -155,7 +155,14 @@ class Coordenador:
         self._registro.registrar(f"2PC_DECISAO_{coord['decisao']}", vetor, {"txId": tx_id})
         falhar("coordenador-apos-decidir")
         if self._eventos_nuvem is not None:
-            self._eventos_nuvem.publicar_decisao(coord, id_origem, id_destino, valor)  # fora do caminho critico
+            # Fora do caminho critico de verdade: numa thread propria, para
+            # que a latencia (ou timeout) de conectar na nuvem nunca atrase a
+            # resposta ao cliente (ver RESPOSTAS.md, Parte F, Pergunta 3).
+            threading.Thread(
+                target=self._eventos_nuvem.publicar_decisao,
+                args=(coord, id_origem, id_destino, valor),
+                daemon=True,
+            ).start()
 
         # FASE 2: comunica a decisao a todos.
         for participante in coord["participantes"]:

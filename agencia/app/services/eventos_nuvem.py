@@ -19,6 +19,7 @@ from app import config
 
 try:
     import boto3
+    from botocore.config import Config as BotoConfig
 except ImportError:  # boto3 e opcional - so e necessario quando a Parte F esta ativa
     boto3 = None
 
@@ -34,6 +35,10 @@ class EventosNuvem:
                 "sns",
                 region_name=config.AWS_REGION,
                 endpoint_url=config.AWS_ENDPOINT_URL,
+                # Falha rapido se a nuvem estiver fora do ar - mesmo rodando
+                # numa thread propria (coordenador.py), nao ha motivo para
+                # segurar a thread por mais que alguns segundos.
+                config=BotoConfig(connect_timeout=2, read_timeout=3, retries={"max_attempts": 0}),
             )
 
     def publicar_decisao(self, coord: dict, id_origem: int, id_destino: int, valor: float) -> None:
