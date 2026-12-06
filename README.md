@@ -85,7 +85,7 @@ O que este sprint entrega:
 - Nuvem local com LocalStack: duas funções Lambda em Python (`serverless/`) e o script que cria os recursos AWS (`localstack/init.sh`).
 - Particionamento, JWT, mensageria (alertas de saldo baixo), Bully e o app Flutter dos sprints anteriores continuam funcionando sem regressão (44 testes automatizados, incluindo 17 novos para o 2PC).
 
-O que esse sprint melhorou, e o que ainda não resolve: a atomicidade do 2PC fecha o buraco do Sprint 1 — uma transferência agora é tudo-ou-nada, mesmo sob queda de uma das agências (validado nesta sessão com processos reais e falhas injetadas de verdade; ver a nota de transparência do Sprint 4 no [`RESPOSTAS.md`](RESPOSTAS.md)). O preço é o **bloqueio do 2PC**: se o coordenador cair depois que os participantes já votaram SIM, o dinheiro fica reservado e preso até ele voltar — ninguém mais pode decidir por ele. Resolver isso de verdade exigiria outro protocolo (3PC, Paxos/Raft), fora do escopo deste sprint. A mensageria do Sprint 2 (crédito/confirmação entre agências) sai de uso nas transferências, substituída pelo 2PC; a fila de alerta de saldo baixo continua ativa. Ver [`GUIA_PENDENCIAS_SPRINT4.md`](GUIA_PENDENCIAS_SPRINT4.md) para o que ainda depende de Docker/LocalStack nesta máquina (as evidências em print da seção 4.2 do roteiro).
+O que esse sprint melhorou, e o que ainda não resolve: a atomicidade do 2PC fecha o buraco do Sprint 1 — uma transferência agora é tudo-ou-nada, mesmo sob queda de uma das agências (validado com processos reais e falhas injetadas de verdade, e depois reproduzido contra Docker/LocalStack reais; ver a nota de transparência do Sprint 4 no [`RESPOSTAS.md`](RESPOSTAS.md)). O preço é o **bloqueio do 2PC**: se o coordenador cair depois que os participantes já votaram SIM, o dinheiro fica reservado e preso até ele voltar — ninguém mais pode decidir por ele. Resolver isso de verdade exigiria outro protocolo (3PC, Paxos/Raft), fora do escopo deste sprint. A mensageria do Sprint 2 (crédito/confirmação entre agências) sai de uso nas transferências, substituída pelo 2PC; a fila de alerta de saldo baixo continua ativa.
 
 ---
 
@@ -483,4 +483,4 @@ Todas as perguntas conceituais dos quatro roteiros (relógio de Lamport e vetori
 
 ## Roadmap
 
-Os 4 sprints planejados para o projeto estão concluídos. O que ficou pendente de validação nesta máquina (Docker Desktop e uma conta LocalStack, indisponíveis no ambiente onde o Sprint 4 foi implementado) está documentado em [`GUIA_PENDENCIAS_SPRINT4.md`](GUIA_PENDENCIAS_SPRINT4.md).
+Os 4 sprints planejados para o projeto estão concluídos, incluindo a validação completa do Sprint 4 contra Docker e LocalStack reais (ver a nota de transparência na seção "Sprint 4" do [`RESPOSTAS.md`](RESPOSTAS.md) e o histórico em [`GUIA_PENDENCIAS_SPRINT4.md`](GUIA_PENDENCIAS_SPRINT4.md)). Falta apenas o vídeo de apresentação.
