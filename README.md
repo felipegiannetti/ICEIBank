@@ -193,13 +193,16 @@ ICEIBank/
 │       ├── screens/                  # login, home, depósito, saque, transferência, painel de liderança
 │       └── widgets/
 ├── evidencias/
-│   ├── sprint1/                     # prints + vídeo do Sprint 1
+│   ├── sprint1/                     # prints + vídeo do Sprint 1, por parte do roteiro
 │   ├── sprint2/                     # prints + vídeo do Sprint 2, por parte do roteiro
-│   └── sprint3/                     # prints + vídeo do Sprint 3, por parte do roteiro
+│   ├── sprint3/                     # prints + vídeo do Sprint 3, por parte do roteiro
+│   └── sprint4/                     # prints + vídeo do Sprint 4, por parte do roteiro
 ├── RESPOSTAS.md                     # respostas conceituais + decisões de design
 ├── ROTEIRO_SPRINT_1.md              # enunciado original do Sprint 1
 ├── ROTEIRO_SPRINT_2.md              # enunciado original do Sprint 2
-└── ROTEIRO_SPRINT_3.md              # enunciado original do Sprint 3
+├── ROTEIRO_SPRINT_3.md              # enunciado original do Sprint 3
+├── ROTEIRO_SPRINT_4.md              # enunciado original do Sprint 4
+└── GUIA_PENDENCIAS_SPRINT4.md       # passo a passo seguido para fechar o Sprint 4 (Docker + LocalStack)
 ```
 
 ---
@@ -448,27 +451,36 @@ evidencias/
 │   ├── parte-g-frontend/
 │   ├── extra-historico/
 │   └── extra-limite/
-└── sprint2/
-    ├── apresentacao-sprint2.mp4     # vídeo de apresentação (via Git LFS)
-    ├── parte-a-rabbitmq/
-    ├── parte-c-mensageria/
-    ├── parte-d-linha-do-tempo/
-    ├── extra-dlq/
-    ├── extra-confirmacao/
-    ├── extra-auditoria/
-    └── extra-saldo-baixo/
-└── sprint3/
-    ├── ROTEIRO_VIDEO_SPRINT3.md
-    ├── apresentacao-sprint3.mp4     # vídeo de apresentação (via Git LFS)
-    ├── parte-a-bully/
-    ├── parte-b-heartbeat/
-    ├── parte-c-historico-lideranca/
-    ├── parte-d-app-flutter/
-    ├── parte-e-sincronizacao/
-    ├── parte-f-offline-first/
-    ├── extra-eleicao-sob-demanda/
-    ├── extra-agencias-ativas/
-    └── extra-historico-lideres/
+├── sprint2/
+│   ├── apresentacao-sprint2.mp4     # vídeo de apresentação (via Git LFS)
+│   ├── parte-a-rabbitmq/
+│   ├── parte-c-mensageria/
+│   ├── parte-d-linha-do-tempo/
+│   ├── extra-dlq/
+│   ├── extra-confirmacao/
+│   ├── extra-auditoria/
+│   └── extra-saldo-baixo/
+├── sprint3/
+│   ├── ROTEIRO_VIDEO_SPRINT3.md
+│   ├── apresentacao-sprint3.mp4     # vídeo de apresentação (via Git LFS)
+│   ├── parte-a-bully/
+│   ├── parte-b-heartbeat/
+│   ├── parte-c-historico-lideranca/
+│   ├── parte-d-app-flutter/
+│   ├── parte-e-sincronizacao/
+│   ├── parte-f-offline-first/
+│   ├── extra-eleicao-sob-demanda/
+│   ├── extra-agencias-ativas/
+│   └── extra-historico-lideres/
+└── sprint4/
+    ├── apresentacao-sprint4.mp4     # vídeo de apresentação (via Git LFS)
+    ├── parte-a-persistencia/        # compose up, volume persistente, rota interna protegida
+    ├── parte-c-coordenador/         # 2PC commit e abort
+    ├── parte-d-testes-de-falha/     # participante/coordenador caindo, bloqueio do 2PC
+    ├── parte-e-observabilidade/     # transacoes.py
+    ├── parte-f-nuvem/               # LocalStack: saúde, S3/DynamoDB, API Gateway, nuvem fora do ar
+    ├── extra-testes-automatizados-2pc/
+    └── extra-timeout-participante-fora-do-ar/
 ```
 
 > Vídeos são versionados via **Git LFS** — rode `git lfs pull` após clonar se não baixarem automaticamente.
